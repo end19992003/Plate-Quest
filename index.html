@@ -247,13 +247,27 @@
   .confirm-row{display:flex; gap:12px; justify-content:center; margin-top:8px;}
   .cel-btn.ghost{background:#e6edf3; color:#2b3a45;}
   .cel-btn.danger{background:#d64545;}
+  /* ---------- Players ---------- */
+  .pblock{margin:2px 0 14px;}
+  .pblock-head{font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin:0 2px 8px;}
+  .player-list{display:flex; flex-direction:column; gap:8px; margin-bottom:10px;}
+  .prow{display:flex; align-items:center; gap:6px; background:#f4f7f9; border:1px solid #e6ecf0; border-radius:12px; padding:5px 6px 5px 4px;}
+  .prow.active{border-color:var(--accent-2); background:#eefaf3; box-shadow:0 0 0 2px rgba(18,150,110,.16) inset;}
+  .pswitch{flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:1px; background:none; border:none; text-align:left; cursor:pointer; padding:6px 8px;}
+  .pname{font-size:15px; font-weight:800; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;}
+  .prow.active .pname::after{content:" ✓"; color:var(--accent-2);}
+  .pmeta{font-size:11px; font-weight:700; color:var(--muted);}
+  .picon{background:none; border:none; font-size:16px; padding:7px; cursor:pointer; border-radius:8px; line-height:1;}
+  .picon:active{background:#e3ebef;}
+  .name-input{width:100%; box-sizing:border-box; font-size:17px; padding:12px 14px; border:2px solid #d7e3ec; border-radius:12px; margin:8px 0 16px; text-align:center;}
+  .name-input:focus{outline:none; border-color:var(--accent-2);}
 </style>
 </head>
 <body>
   <header>
     <div class="brand">
       <span class="title">Plate <span class="road">Quest</span></span>
-      <span class="sub">The license-plate spotting game · v6</span>
+      <span class="sub">The license-plate spotting game · v7</span>
     </div>
     <div class="plate" id="progPlate" title="States & provinces seen">
       <div class="cap">SEEN</div>
@@ -311,13 +325,18 @@
         <div class="stat"><b id="mCA">0/13</b><span>CANADA</span></div>
         <div class="stat"><b id="mCars">0</b><span>PLATES</span></div>
       </div>
+      <div class="pblock">
+        <div class="pblock-head">Players — tap to switch</div>
+        <div class="player-list" id="playerList"></div>
+        <button class="menu-item" id="addPlayerBtn"><span class="em">➕</span><span>New player<span class="sm">A separate game with its own progress</span></span></button>
+      </div>
       <button class="menu-item" id="soundToggle"><span class="em" id="soundEm">🔊</span><span>Sound effects<span class="sm" id="soundSm">On — tap to mute</span></span></button>
       <button class="menu-item" id="exportBtn"><span class="em">⬇️</span><span>Save progress to a file<span class="sm">Download a backup you can keep or move to another device</span></span></button>
       <button class="menu-item" id="importBtn"><span class="em">⬆️</span><span>Load progress from a file<span class="sm">Restore from a backup you saved earlier</span></span></button>
       <input type="file" id="fileInput" accept="application/json,.json">
-      <button class="menu-item danger" id="resetBtn"><span class="em">♻️</span><span>Start a new game<span class="sm">Clears every count — cannot be undone</span></span></button>
+      <button class="menu-item danger" id="resetBtn"><span class="em">♻️</span><span>Reset this player<span class="sm">Clears this player’s plates, keeps the others</span></span></button>
       <p class="credit">Tip: on iPhone or iPad, open this page in Safari, tap the Share button, then <b>Add to Home Screen</b> to use it like a real app — even with no signal in the car.</p>
-      <p class="credit" style="text-align:center; opacity:.7; margin-top:10px;">Plate Quest · version 6 · zoom to fingers</p>
+      <p class="credit" style="text-align:center; opacity:.7; margin-top:10px;">Plate Quest · version 7 · players</p>
     </div>
   </div>
 
@@ -364,12 +383,23 @@
   <!-- Confirm dialog -->
   <div class="cel-scrim" id="confirmScrim">
     <div class="cel-card confirm-card">
-      <div class="confirm-emoji">♻️</div>
-      <div class="cel-name">Start a new game?</div>
-      <div class="cel-fact">This clears every plate you've spotted so far. It can't be undone.</div>
+      <div class="cel-name" id="confirmTitle">Start a new game?</div>
+      <div class="cel-fact" id="confirmBody">This clears every plate you've spotted so far. It can't be undone.</div>
       <div class="confirm-row">
         <button class="cel-btn ghost" id="confirmNo">Cancel</button>
         <button class="cel-btn danger" id="confirmYes">Start over</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Name / rename player dialog -->
+  <div class="cel-scrim" id="nameScrim">
+    <div class="cel-card confirm-card">
+      <div class="cel-name" id="nameTitle">New player</div>
+      <input id="nameInput" class="name-input" type="text" maxlength="16" autocomplete="off" placeholder="Type a name (e.g. Ava)">
+      <div class="confirm-row">
+        <button class="cel-btn ghost" id="nameCancel">Cancel</button>
+        <button class="cel-btn" id="nameSave">Save</button>
       </div>
     </div>
   </div>
@@ -389,22 +419,42 @@ const MAPDATA = {"viewBox":"0 0 1000 1022","width":1000.0,"height":1022.0,"regio
 
 /* ---------------- State ---------------- */
 const META = {"AL":{"fact":"The first rockets that carried people to the Moon were built in Alabama!","slogan":"SWEET HOME ALABAMA","bg":"#ffffff","ink":"#b0202e"},"AK":{"fact":"Alaska is the biggest state — you could fit Texas inside it more than twice!","slogan":"THE LAST FRONTIER","bg":"#0e2f66","ink":"#ffd166"},"AZ":{"fact":"The Grand Canyon in Arizona is so huge it can be seen from space!","slogan":"GRAND CANYON STATE","bg":"#b5451f","ink":"#fdeede"},"AR":{"fact":"Arkansas has a park where you can dig for real diamonds and keep them!","slogan":"THE NATURAL STATE","bg":"#eef3ec","ink":"#2e7d32"},"CA":{"fact":"California has the tallest trees on Earth — redwoods taller than a 30-story building!","slogan":"THE GOLDEN STATE","bg":"#ffffff","ink":"#c0392b"},"CO":{"fact":"Colorado has more than 50 mountains over 14,000 feet tall!","slogan":"COLORFUL COLORADO","bg":"#0b5c3b","ink":"#ffffff"},"CT":{"fact":"Some say the very first hamburger was served in Connecticut!","slogan":"CONSTITUTION STATE","bg":"#ffffff","ink":"#1c3f94"},"DE":{"fact":"Delaware was the very first state to join the United States!","slogan":"THE FIRST STATE","bg":"#0b2c6b","ink":"#f4d03f"},"DC":{"fact":"Washington, D.C. is where the President lives, in the famous White House!","slogan":"OUR NATION'S CAPITAL","bg":"#1a1a1a","ink":"#ffffff"},"FL":{"fact":"Florida is the only place on Earth with both wild alligators AND crocodiles!","slogan":"THE SUNSHINE STATE","bg":"#ffffff","ink":"#e67e22"},"GA":{"fact":"Georgia grows so many peaches it's nicknamed the Peach State!","slogan":"PEACH STATE","bg":"#ffffff","ink":"#d98a3d"},"HI":{"fact":"Hawaii is made of volcanoes and is the only U.S. state that's a chain of islands!","slogan":"ALOHA STATE","bg":"#0aa5c4","ink":"#ffffff"},"ID":{"fact":"Idaho grows about one-third of all the potatoes in the whole country!","slogan":"FAMOUS POTATOES","bg":"#eef3ee","ink":"#2e7d32"},"IL":{"fact":"The world's very first skyscraper was built in Chicago, Illinois!","slogan":"LAND OF LINCOLN","bg":"#ffffff","ink":"#c0392b"},"IN":{"fact":"Indiana hosts the Indy 500, one of the biggest car races in the world!","slogan":"CROSSROADS OF AMERICA","bg":"#ffffff","ink":"#1c4fa0"},"IA":{"fact":"Iowa grows more corn than any other state in the country!","slogan":"THE HAWKEYE STATE","bg":"#ffffff","ink":"#1c4fa0"},"KS":{"fact":"Kansas is famous for The Wizard of Oz and is super flat and windy!","slogan":"THE SUNFLOWER STATE","bg":"#ffffff","ink":"#d4a017"},"KY":{"fact":"Kentucky has the longest cave system on Earth — over 400 miles of tunnels!","slogan":"BLUEGRASS STATE","bg":"#17406b","ink":"#ffffff"},"LA":{"fact":"Louisiana has huge swamps full of alligators and a giant party called Mardi Gras!","slogan":"SPORTSMAN'S PARADISE","bg":"#16407a","ink":"#ffffff"},"ME":{"fact":"Maine catches most of the lobster in the entire United States!","slogan":"VACATIONLAND","bg":"#eef3ef","ink":"#2e7d32"},"MD":{"fact":"The U.S. national anthem was written in Maryland during a famous battle!","slogan":"THE OLD LINE STATE","bg":"#b31b1b","ink":"#ffd200"},"MA":{"fact":"The very first Thanksgiving happened in Massachusetts!","slogan":"THE SPIRIT OF AMERICA","bg":"#ffffff","ink":"#c0392b"},"MI":{"fact":"Michigan touches four of the five Great Lakes — the biggest lakes in America!","slogan":"PURE MICHIGAN","bg":"#ffffff","ink":"#1c3f94"},"MN":{"fact":"Minnesota is called the Land of 10,000 Lakes — but it has even more!","slogan":"10,000 LAKES","bg":"#ffffff","ink":"#1c4fa0"},"MS":{"fact":"The mighty Mississippi River is one of the longest rivers in the world!","slogan":"THE MAGNOLIA STATE","bg":"#ffffff","ink":"#7a3b8f"},"MO":{"fact":"Missouri has a silver Gateway Arch taller than a 60-story building!","slogan":"THE SHOW-ME STATE","bg":"#ffffff","ink":"#c0392b"},"MT":{"fact":"Montana is called Big Sky Country and is full of dinosaur fossils!","slogan":"BIG SKY COUNTRY","bg":"#0e3d2e","ink":"#f4c542"},"NE":{"fact":"Nebraska is home to one of the largest indoor rainforests in the U.S.!","slogan":"THE CORNHUSKER STATE","bg":"#ffffff","ink":"#1c4fa0"},"NV":{"fact":"Nevada's city of Las Vegas is so bright you can see it from space at night!","slogan":"THE SILVER STATE","bg":"#12324f","ink":"#c8d3dd"},"NH":{"fact":"New Hampshire's bold state motto is 'Live Free or Die'!","slogan":"LIVE FREE OR DIE","bg":"#eef3ef","ink":"#1f7a4d"},"NJ":{"fact":"New Jersey is the Garden State and home of the famous Atlantic City boardwalk!","slogan":"THE GARDEN STATE","bg":"#f3e09a","ink":"#2b2b2b"},"NM":{"fact":"New Mexico hosts the world's biggest hot-air balloon festival!","slogan":"LAND OF ENCHANTMENT","bg":"#e6c04f","ink":"#a11d33"},"NY":{"fact":"New York City's Statue of Liberty was a gift from France, over 300 feet tall!","slogan":"THE EMPIRE STATE","bg":"#ffffff","ink":"#d4772a"},"NC":{"fact":"The Wright Brothers flew the world's first airplane in North Carolina!","slogan":"FIRST IN FLIGHT","bg":"#ffffff","ink":"#1c4fa0"},"ND":{"fact":"North Dakota has wide-open prairies and herds of wild bison!","slogan":"PEACE GARDEN STATE","bg":"#ffffff","ink":"#2e7d32"},"OH":{"fact":"The first man to walk on the Moon, Neil Armstrong, was from Ohio!","slogan":"BIRTHPLACE OF AVIATION","bg":"#ffffff","ink":"#c0392b"},"OK":{"fact":"Oklahoma is in 'Tornado Alley' and sees more tornadoes than almost anywhere!","slogan":"NATIVE AMERICA","bg":"#d9e6ee","ink":"#2c6e8f"},"OR":{"fact":"Oregon has the deepest lake in the U.S., formed inside a volcano!","slogan":"PACIFIC WONDERLAND","bg":"#eef3ef","ink":"#2e7d32"},"PA":{"fact":"The Liberty Bell and America's first capital are both in Pennsylvania!","slogan":"THE KEYSTONE STATE","bg":"#ffffff","ink":"#14357a"},"RI":{"fact":"Rhode Island is the smallest state — you can drive across it in under an hour!","slogan":"THE OCEAN STATE","bg":"#ffffff","ink":"#2a7de1"},"SC":{"fact":"South Carolina beaches are a great place to find fossils and shark teeth!","slogan":"THE PALMETTO STATE","bg":"#16407a","ink":"#ffffff"},"SD":{"fact":"South Dakota has Mount Rushmore, with four giant Presidents carved in stone!","slogan":"GREAT FACES GREAT PLACES","bg":"#eef2f6","ink":"#35506b"},"TN":{"fact":"Tennessee is the home of country music in Nashville, called Music City!","slogan":"THE VOLUNTEER STATE","bg":"#ffffff","ink":"#1c4fa0"},"TX":{"fact":"Texas is so big it's larger than many whole countries!","slogan":"THE LONE STAR STATE","bg":"#ffffff","ink":"#1a1a1a"},"UT":{"fact":"Utah's Great Salt Lake is so salty you float in it like a cork!","slogan":"LIFE ELEVATED","bg":"#12233f","ink":"#ffffff"},"VT":{"fact":"Vermont makes more maple syrup than any other state!","slogan":"GREEN MOUNTAIN STATE","bg":"#0b5c3b","ink":"#ffffff"},"VA":{"fact":"Eight U.S. Presidents were born in Virginia — more than any other state!","slogan":"VIRGINIA IS FOR LOVERS","bg":"#ffffff","ink":"#1c3f94"},"WA":{"fact":"Washington grows more apples than any other state!","slogan":"THE EVERGREEN STATE","bg":"#eef3ef","ink":"#2e7d32"},"WV":{"fact":"West Virginia is almost entirely mountains and forests — wild and wonderful!","slogan":"WILD AND WONDERFUL","bg":"#16407a","ink":"#f4c542"},"WI":{"fact":"Wisconsin is America's Dairyland and makes tons of cheese!","slogan":"AMERICA'S DAIRYLAND","bg":"#ffffff","ink":"#c0392b"},"WY":{"fact":"Wyoming has Yellowstone, the world's first national park, with erupting geysers!","slogan":"FOREVER WEST","bg":"#ffffff","ink":"#7a4a22"},"AB":{"fact":"Alberta has the Rocky Mountains and some of the best dinosaur fossils on Earth!","slogan":"WILD ROSE COUNTRY","bg":"#ffffff","ink":"#c0392b"},"BC":{"fact":"British Columbia has rainforests, whales, and huge snowy mountains!","slogan":"BEAUTIFUL BRITISH COLUMBIA","bg":"#ffffff","ink":"#1c4fa0"},"MB":{"fact":"Manitoba has a town known as the 'Polar Bear Capital of the World'!","slogan":"FRIENDLY MANITOBA","bg":"#ffffff","ink":"#1c4fa0"},"NB":{"fact":"New Brunswick has the highest ocean tides in the world!","slogan":"BE IN THIS PLACE","bg":"#ffffff","ink":"#2e7d32"},"NL":{"fact":"Giant icebergs drift right past the coast of Newfoundland and Labrador!","slogan":"A WORLD OF DIFFERENCE","bg":"#ffffff","ink":"#c0392b"},"NT":{"fact":"The Northwest Territories' license plate is actually shaped like a polar bear!","slogan":"SPECTACULAR NWT","bg":"#12324f","ink":"#e8eef3"},"NS":{"fact":"Nova Scotia is almost completely surrounded by the ocean!","slogan":"CANADA'S OCEAN PLAYGROUND","bg":"#ffffff","ink":"#1c4fa0"},"NU":{"fact":"Nunavut is huge and freezing, with polar bears and the northern lights!","slogan":"OUR LAND","bg":"#14406b","ink":"#e8eef3"},"ON":{"fact":"Ontario has Niagara Falls, where tons of water thunder over a giant cliff!","slogan":"YOURS TO DISCOVER","bg":"#ffffff","ink":"#1c4fa0"},"PE":{"fact":"Prince Edward Island is Canada's smallest province, famous for red sand beaches!","slogan":"BIRTHPLACE OF CONFEDERATION","bg":"#ffffff","ink":"#c0392b"},"QC":{"fact":"Quebec is Canada's largest province, and most people there speak French!","slogan":"JE ME SOUVIENS","bg":"#ffffff","ink":"#1c3f94"},"SK":{"fact":"Saskatchewan is so flat you can watch storms roll in from far away!","slogan":"LAND OF LIVING SKIES","bg":"#0b5c3b","ink":"#f4c542"},"YT":{"fact":"The Yukon was the site of a famous Gold Rush where people hunted for gold!","slogan":"THE KLONDIKE","bg":"#eef3ef","ink":"#7a4a22"}};
-const STORE_KEY = "plateQuest.v1";
-let counts = {};          // { abbr: number }
+const PKEY = "plateQuest.profiles.v1";
+const OLD_KEY = "plateQuest.v1";
+let PROF = null;          // { active, sound, players:[{id,name,counts}] }
+let counts = {};          // active player's { abbr: number } (live reference)
 let sound = true;
 let selected = null;      // abbr
-let mem = null;           // fallback in-memory store when localStorage blocked
+let mem = null;           // fallback store when localStorage blocked
 
+function uid(){ return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function activeIdx(){ const i=PROF.players.findIndex(p=>p.id===PROF.active); return i<0?0:i; }
+function activePlayer(){ return PROF.players[activeIdx()]; }
 function loadState(){
   try{
-    const raw = localStorage.getItem(STORE_KEY);
-    if(raw){ const o = JSON.parse(raw); counts = o.counts||{}; sound = o.sound!==false; }
-  }catch(e){ mem = {counts:{}, sound:true}; }
+    const raw = localStorage.getItem(PKEY);
+    if(raw){ PROF = JSON.parse(raw); }
+    else{
+      const old = localStorage.getItem(OLD_KEY);        // migrate an existing single game
+      if(old){ const o=JSON.parse(old);
+        PROF={active:null, sound:o.sound!==false, players:[{id:uid(), name:'Player 1', counts:o.counts||{}}]};
+        PROF.active=PROF.players[0].id;
+      }
+    }
+  }catch(e){ PROF=null; }
+  if(!PROF || !Array.isArray(PROF.players) || !PROF.players.length){
+    PROF={active:null, sound:true, players:[{id:uid(), name:'Player 1', counts:{}}]};
+    PROF.active=PROF.players[0].id;
+  }
+  PROF.players.forEach(p=>{ if(!p.id) p.id=uid(); if(!p.name) p.name='Player'; if(!p.counts||typeof p.counts!=='object') p.counts={}; });
+  if(!PROF.active || !PROF.players.some(p=>p.id===PROF.active)) PROF.active=PROF.players[0].id;
+  counts = activePlayer().counts;
+  sound = PROF.sound!==false;
 }
 function saveState(){
-  const o = {counts, sound};
-  try{ localStorage.setItem(STORE_KEY, JSON.stringify(o)); }
-  catch(e){ mem = o; }   // preview / private-mode fallback
+  if(PROF){ activePlayer().counts = counts; PROF.sound = sound; }
+  try{ localStorage.setItem(PKEY, JSON.stringify(PROF)); }
+  catch(e){ mem = PROF; }
 }
 loadState();
 
@@ -810,19 +860,32 @@ renderSound();
 
 /* ---------------- Menu ---------------- */
 const scrim=document.getElementById('scrim');
-document.getElementById('menuBtn').onclick=()=>{ updateProgress(); scrim.classList.add('open'); };
+document.getElementById('menuBtn').onclick=()=>{ updateProgress(); renderPlayers(); scrim.classList.add('open'); };
 document.getElementById('closeMenu').onclick=()=> scrim.classList.remove('open');
 scrim.addEventListener('click', e=>{ if(e.target===scrim) scrim.classList.remove('open'); });
 
 const confirmScrim=document.getElementById('confirmScrim');
+let _confirmCb=null;
+function askConfirm(title, body, yesLabel, danger, cb){
+  document.getElementById('confirmTitle').textContent=title;
+  document.getElementById('confirmBody').textContent=body;
+  const yes=document.getElementById('confirmYes'), no=document.getElementById('confirmNo');
+  yes.textContent=yesLabel||'OK'; yes.classList.toggle('danger', !!danger);
+  yes.style.display = cb ? '' : 'none';
+  no.textContent = cb ? 'Cancel' : 'OK';
+  _confirmCb = cb||null;
+  confirmScrim.classList.add('open');
+}
+document.getElementById('confirmNo').onclick=()=>{ confirmScrim.classList.remove('open'); };
+document.getElementById('confirmYes').onclick=()=>{ confirmScrim.classList.remove('open'); if(_confirmCb) _confirmCb(); };
+confirmScrim.addEventListener('click', e=>{ if(e.target===confirmScrim) confirmScrim.classList.remove('open'); });
 function doReset(){
-  counts={}; selected=null; paintAll(); rebuildLabels(); updateProgress(); updatePanel(); saveState();
+  counts={}; selected=null; paintAll(); rebuildLabels(); updateProgress(); updatePanel(); saveState(); renderPlayers();
   scrim.classList.remove('open');
 }
-document.getElementById('resetBtn').onclick=()=>{ confirmScrim.classList.add('open'); };
-document.getElementById('confirmNo').onclick=()=>{ confirmScrim.classList.remove('open'); };
-document.getElementById('confirmYes').onclick=()=>{ confirmScrim.classList.remove('open'); doReset(); };
-confirmScrim.addEventListener('click', e=>{ if(e.target===confirmScrim) confirmScrim.classList.remove('open'); });
+document.getElementById('resetBtn').onclick=()=> askConfirm('Start a new game?',
+  'This clears every plate for '+activePlayer().name+". Their game starts fresh — it can't be undone.",
+  'Start over', true, doReset);
 document.getElementById('exportBtn').onclick=()=>{
   const data={app:'PlateQuest', version:1, savedAt:new Date().toISOString(), counts};
   const blob=new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
@@ -851,6 +914,74 @@ fileInput.onchange=()=>{
   };
   rd.readAsText(f);
 };
+
+/* ---------------- Players (multiple saved games) ---------------- */
+function pSeen(p){ let s=0; for(const k in p.counts){ if(p.counts[k]>0) s++; } return s; }
+function renderPlayers(){
+  const list=document.getElementById('playerList'); if(!list) return;
+  list.innerHTML='';
+  PROF.players.forEach(function(p){
+    const row=document.createElement('div'); row.className='prow'+(p.id===PROF.active?' active':'');
+    const sw=document.createElement('button'); sw.className='pswitch';
+    sw.innerHTML='<span class="pname">'+esc(p.name)+'</span><span class="pmeta">'+pSeen(p)+' / '+MAPDATA.regions.length+' spotted</span>';
+    sw.onclick=function(){ switchPlayer(p.id); };
+    const edit=document.createElement('button'); edit.className='picon'; edit.title='Rename'; edit.textContent='✏️';
+    edit.onclick=function(ev){ ev.stopPropagation(); openNameDialog('rename', p.id); };
+    const del=document.createElement('button'); del.className='picon'; del.title='Delete'; del.textContent='🗑️';
+    del.onclick=function(ev){ ev.stopPropagation(); confirmDeletePlayer(p.id); };
+    row.appendChild(sw); row.appendChild(edit); row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+function switchPlayer(id){
+  if(id===PROF.active){ scrim.classList.remove('open'); return; }
+  saveState();
+  PROF.active=id;
+  counts = activePlayer().counts;
+  selected=null;
+  paintAll(); rebuildLabels(); updateProgress(); updatePanel(); updateRankUI();
+  saveState(); renderPlayers();
+  scrim.classList.remove('open');
+}
+function addPlayerNamed(name){
+  const p={id:uid(), name:name||('Player '+(PROF.players.length+1)), counts:{}};
+  PROF.players.push(p); saveState();
+  switchPlayer(p.id);
+}
+function confirmDeletePlayer(id){
+  if(PROF.players.length<=1){ askConfirm("Can't delete", 'This is your only player. Add another player first, then you can delete this one.', 'OK', false, null); return; }
+  const p=PROF.players.find(x=>x.id===id); if(!p) return;
+  askConfirm('Delete '+p.name+'?', 'This erases '+p.name+"'s game and every plate they've spotted. It can't be undone.", 'Delete', true, function(){
+    PROF.players=PROF.players.filter(x=>x.id!==id);
+    if(PROF.active===id){ PROF.active=PROF.players[0].id; counts=activePlayer().counts; selected=null; paintAll(); rebuildLabels(); updateProgress(); updatePanel(); updateRankUI(); }
+    saveState(); renderPlayers();
+  });
+}
+/* name / rename dialog */
+let nameMode='new', nameTargetId=null;
+const nameScrim=document.getElementById('nameScrim');
+function openNameDialog(mode, id){
+  nameMode=mode; nameTargetId=id||null;
+  const inp=document.getElementById('nameInput');
+  document.getElementById('nameTitle').textContent = (mode==='rename') ? 'Rename player' : 'New player';
+  let cur=''; if(mode==='rename'){ const p=PROF.players.find(x=>x.id===id); if(p) cur=p.name; }
+  inp.value=cur;
+  nameScrim.classList.add('open');
+  setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 60);
+}
+function closeNameDialog(){ nameScrim.classList.remove('open'); }
+function saveNameDialog(){
+  const inp=document.getElementById('nameInput');
+  let nm=(inp.value||'').trim().slice(0,16); if(!nm) nm='Player';
+  if(nameMode==='rename' && nameTargetId){ const p=PROF.players.find(x=>x.id===nameTargetId); if(p) p.name=nm; saveState(); renderPlayers(); closeNameDialog(); }
+  else { closeNameDialog(); addPlayerNamed(nm); }
+}
+document.getElementById('addPlayerBtn').onclick=function(){ openNameDialog('new'); };
+document.getElementById('nameCancel').onclick=closeNameDialog;
+document.getElementById('nameSave').onclick=saveNameDialog;
+nameScrim.addEventListener('click', function(e){ if(e.target===nameScrim) closeNameDialog(); });
+document.getElementById('nameInput').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); saveNameDialog(); } });
+renderPlayers();
 
 /* ---------------- Rank helpers ---------------- */
 function seenCount(){ let s=0; for(const r of MAPDATA.regions) if((counts[r.abbr]||0)>0) s++; return s; }
