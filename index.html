@@ -27,7 +27,7 @@
     --r:14px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{height:100%; margin:0;}
+  html,body{height:100%; margin:0; overflow:hidden; overscroll-behavior:none; -webkit-text-size-adjust:100%;}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
     color:var(--ink);
@@ -253,7 +253,7 @@
   <header>
     <div class="brand">
       <span class="title">Plate <span class="road">Quest</span></span>
-      <span class="sub">The license-plate spotting game</span>
+      <span class="sub">The license-plate spotting game · v6</span>
     </div>
     <div class="plate" id="progPlate" title="States & provinces seen">
       <div class="cap">SEEN</div>
@@ -317,7 +317,7 @@
       <input type="file" id="fileInput" accept="application/json,.json">
       <button class="menu-item danger" id="resetBtn"><span class="em">♻️</span><span>Start a new game<span class="sm">Clears every count — cannot be undone</span></span></button>
       <p class="credit">Tip: on iPhone or iPad, open this page in Safari, tap the Share button, then <b>Add to Home Screen</b> to use it like a real app — even with no signal in the car.</p>
-      <p class="credit" style="text-align:center; opacity:.7; margin-top:10px;">Plate Quest · version 5 · zoom to fingers</p>
+      <p class="credit" style="text-align:center; opacity:.7; margin-top:10px;">Plate Quest · version 6 · zoom to fingers</p>
     </div>
   </div>
 
@@ -655,6 +655,21 @@ function endPointer(e){
 }
 stage.addEventListener('pointerup', endPointer);
 stage.addEventListener('pointercancel', endPointer);
+
+// iOS Safari runs its OWN two-finger page-zoom (and double-tap zoom) that fights the
+// map's pinch-zoom on a live website. Suppress it so only the map zooms.
+['gesturestart','gesturechange','gestureend'].forEach(function(t){
+  document.addEventListener(t, function(e){ e.preventDefault(); }, {passive:false});
+});
+document.addEventListener('touchmove', function(e){
+  if(e.touches && e.touches.length>1) e.preventDefault();   // block native pinch
+}, {passive:false});
+let _lastTouchEnd=0;
+document.addEventListener('touchend', function(e){
+  const now=Date.now();
+  if(now-_lastTouchEnd<=300 && e.cancelable) e.preventDefault();  // block double-tap zoom
+  _lastTouchEnd=now;
+}, {passive:false});
 
 /* ---------------- Core action ---------------- */
 function bump(abbr, delta, clientPt){
