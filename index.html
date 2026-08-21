@@ -317,6 +317,7 @@
       <input type="file" id="fileInput" accept="application/json,.json">
       <button class="menu-item danger" id="resetBtn"><span class="em">♻️</span><span>Start a new game<span class="sm">Clears every count — cannot be undone</span></span></button>
       <p class="credit">Tip: on iPhone or iPad, open this page in Safari, tap the Share button, then <b>Add to Home Screen</b> to use it like a real app — even with no signal in the car.</p>
+      <p class="credit" style="text-align:center; opacity:.7; margin-top:10px;">Plate Quest · version 5 · zoom to fingers</p>
     </div>
   </div>
 
@@ -556,11 +557,19 @@ function toVB(clientX, clientY){
   const m = mapMetrics();
   return { x:(clientX-m.offX)/m.s, y:(clientY-m.offY)/m.s };
 }
+// focus point for a zoom gesture: use where the fingers are IF that's on the
+// map; if the pinch lands in the empty bands around the map, zoom about the
+// centre of the view instead so it never lurches off to a corner (Yukon).
+function focalFrom(clientX, clientY){
+  const v = toVB(clientX, clientY);
+  if(v.x<0 || v.x>W || v.y<0 || v.y>H) return { x:W/2, y:H/2 };
+  return v;
+}
 document.getElementById('zin').onclick = ()=> zoomAbout(W/2,H/2,1.5);
 document.getElementById('zout').onclick= ()=> zoomAbout(W/2,H/2,1/1.5);
 document.getElementById('zreset').onclick=()=>{ scale=1; tx=0; ty=0; applyTransform(); };
 
-// wheel (desktop)
+// wheel / trackpad — zoom toward the cursor
 svg.addEventListener('wheel', e=>{
   e.preventDefault();
   const v=toVB(e.clientX,e.clientY);
@@ -568,9 +577,35 @@ svg.addEventListener('wheel', e=>{
 }, {passive:false});
 
 // pointer gestures
-const pointers = new Map();
+const pointers = new Map();          // pointerId -> {x,y} client px
 let startTx, startTy, panStart=null, moved=false, downTime=0, downClient=null;
-let pinchStartDist=0, pinchStartScale=1, pinchMid=null;
+// pinch: two anchored fingers, transform solved absolutely each frame (no drift)
+let pinchId=[], pinchWA=null, pinchWB=null, startDistV=1, pinchStartScale=1;
+const vDist=(a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+
+function beginPinch(){
+  pinchId=[...pointers.keys()].slice(0,2);
+  const A=pointers.get(pinchId[0]), B=pointers.get(pinchId[1]);
+  const aV=toVB(A.x,A.y), bV=toVB(B.x,B.y);
+  // world point currently under each finger — these stay pinned to the fingers
+  pinchWA={ x:(aV.x - tx)/scale, y:(aV.y - ty)/scale };
+  pinchWB={ x:(bV.x - tx)/scale, y:(bV.y - ty)/scale };
+  startDistV=Math.max(1e-3, vDist(aV,bV));
+  pinchStartScale=scale;
+  moved=true; panStart=null;
+}
+function updatePinch(){
+  const A=pointers.get(pinchId[0]), B=pointers.get(pinchId[1]);
+  if(!A||!B) return;
+  const aV=toVB(A.x,A.y), bV=toVB(B.x,B.y);
+  let ns = pinchStartScale * (vDist(aV,bV)/startDistV);
+  ns = Math.max(MINS, Math.min(MAXS, ns));
+  // keep each finger over its anchored world point (average the two for stability)
+  tx = ((aV.x - ns*pinchWA.x) + (bV.x - ns*pinchWB.x)) / 2;
+  ty = ((aV.y - ns*pinchWA.y) + (bV.y - ns*pinchWB.y)) / 2;
+  scale = ns;
+  applyTransform();
+}
 
 const stage = document.getElementById('stage');
 stage.addEventListener('pointerdown', e=>{
@@ -580,34 +615,18 @@ stage.addEventListener('pointerdown', e=>{
     panStart={x:e.clientX,y:e.clientY}; startTx=tx; startTy=ty;
     moved=false; downTime=Date.now(); downClient={x:e.clientX,y:e.clientY};
   }else if(pointers.size===2){
-    const pts=[...pointers.values()];
-    pinchStartDist=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
-    pinchStartScale=scale;
-    const midC={x:(pts[0].x+pts[1].x)/2, y:(pts[0].y+pts[1].y)/2};
-    pinchMid=toVB(midC.x, midC.y);
-    moved=true; // two fingers => not a tap
+    beginPinch();
   }
 });
 stage.addEventListener('pointermove', e=>{
   if(!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, {x:e.clientX,y:e.clientY});
-  if(pointers.size===2){
-    const pts=[...pointers.values()];
-    const dist=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
-    if(pinchStartDist>0){
-      const factor=dist/pinchStartDist;
-      const ns=Math.max(MINS,Math.min(MAXS, pinchStartScale*factor));
-      const px=Math.max(0,Math.min(W,pinchMid.x)), py=Math.max(0,Math.min(H,pinchMid.y));
-      tx = px - (px - tx)*(ns/scale);
-      ty = py - (py - ty)*(ns/scale);
-      scale = ns;
-      applyTransform();
-    }
+  if(pointers.size>=2 && pinchId.length===2){
+    updatePinch();
   }else if(pointers.size===1 && panStart){
     const dxC=e.clientX-panStart.x, dyC=e.clientY-panStart.y;
     if(Math.hypot(dxC,dyC)>8) moved=true;
-    // convert screen delta to viewBox delta (uniform scale, matches zoom)
-    const s=mapMetrics().s;
+    const s=mapMetrics().s;                 // uniform, matches zoom
     tx=startTx+dxC/s; ty=startTy+dyC/s;
     applyTransform();
   }
@@ -625,7 +644,14 @@ function endPointer(e){
     }
     panStart=null;
   }
-  if(pointers.size<2){ pinchStartDist=0; }
+  // dropping from two fingers to one: hand off to panning cleanly (no jump, no stray tap)
+  if(pointers.size===1){
+    pinchId=[];
+    const id=[...pointers.keys()][0], p=pointers.get(id);
+    panStart={x:p.x,y:p.y}; startTx=tx; startTy=ty; moved=true;
+  }else if(pointers.size===0){
+    pinchId=[]; panStart=null;
+  }
 }
 stage.addEventListener('pointerup', endPointer);
 stage.addEventListener('pointercancel', endPointer);
